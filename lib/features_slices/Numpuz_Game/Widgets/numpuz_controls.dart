@@ -4,12 +4,14 @@ class NumpuzControls extends StatelessWidget {
   final VoidCallback onRestart;
   final VoidCallback onShuffle;
   final VoidCallback onHint;
+  final int hintsRemaining;
 
   const NumpuzControls({
     super.key,
     required this.onRestart,
     required this.onShuffle,
     required this.onHint,
+    required this.hintsRemaining,
   });
 
   @override
@@ -36,8 +38,9 @@ class NumpuzControls extends StatelessWidget {
         Expanded(
           child: _controlButton(
             icon: Icons.lightbulb_rounded,
-            label: 'HINT',
+            label: 'HINT $hintsRemaining/3',
             onTap: onHint,
+            enabled: hintsRemaining > 0,
           ),
         ),
       ],
@@ -49,12 +52,13 @@ class NumpuzControls extends StatelessWidget {
     required String label,
     required VoidCallback onTap,
     bool highlighted = false,
+    bool enabled = true,
   }) {
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(15),
       child: InkWell(
-        onTap: onTap,
+        onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(15),
         child: Ink(
           padding: const EdgeInsets.symmetric(vertical: 13),
@@ -83,30 +87,33 @@ class NumpuzControls extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(
-            children: [
-              Icon(
-                icon,
-                color: highlighted
-                    ? const Color(0xFF40230F)
-                    : const Color(0xFFFFD9A4),
-                size: 22,
-              ),
-              const SizedBox(height: 5),
-              FittedBox(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: highlighted
-                        ? const Color(0xFF40230F)
-                        : const Color(0xFFFFD9A4),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.6,
+          child: Opacity(
+            opacity: enabled ? 1 : 0.48,
+            child: Column(
+              children: [
+                Icon(
+                  icon,
+                  color: highlighted
+                      ? const Color(0xFF40230F)
+                      : const Color(0xFFFFD9A4),
+                  size: 22,
+                ),
+                const SizedBox(height: 5),
+                FittedBox(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: highlighted
+                          ? const Color(0xFF40230F)
+                          : const Color(0xFFFFD9A4),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.6,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

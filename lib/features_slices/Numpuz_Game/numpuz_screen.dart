@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:gameclick/features_slices/Numpuz_Game/Controller/numpuz_controller.dart';
 import 'package:gameclick/features_slices/Numpuz_Game/Widgets/numpuz_board.dart';
@@ -20,9 +22,7 @@ class NumpuzScreen extends StatelessWidget {
       body: Container(
         decoration: const BoxDecoration(
           image: DecorationImage(
-            image: AssetImage(
-              'assets/Polished_Golden_Walnut_Grain_bg.png',
-            ),
+            image: AssetImage('assets/Polished_Golden_Walnut_Grain_bg.png'),
             fit: BoxFit.cover,
           ),
         ),
@@ -42,21 +42,26 @@ class NumpuzScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isLandscape =
-                    constraints.maxWidth > constraints.maxHeight;
+                    constraints.maxWidth > constraints.maxHeight &&
+                    constraints.maxWidth >= 640;
 
-                final horizontalPadding =
-                    (screenWidth * 0.055).clamp(16.0, 32.0);
+                final horizontalPadding = (screenWidth * 0.055).clamp(
+                  16.0,
+                  32.0,
+                );
 
                 if (isLandscape) {
                   return _buildLandscape(
                     context,
                     horizontalPadding,
+                    constraints,
                   );
                 }
 
                 return _buildPortrait(
                   context,
                   horizontalPadding,
+                  constraints.maxWidth,
                 );
               },
             ),
@@ -69,11 +74,12 @@ class NumpuzScreen extends StatelessWidget {
   Widget _buildPortrait(
     BuildContext context,
     double horizontalPadding,
+    double availableScreenWidth,
   ) {
-    final availableWidth = MediaQuery.of(context).size.width -
-        horizontalPadding * 2;
-
-    final boardSize = availableWidth.clamp(250.0, 430.0);
+    final boardSize = math.min(
+      430.0,
+      availableScreenWidth - horizontalPadding * 2,
+    );
 
     return Center(
       child: ConstrainedBox(
@@ -88,10 +94,7 @@ class NumpuzScreen extends StatelessWidget {
           ),
           child: Column(
             children: [
-              NumpuzHeader(
-                onBack: Get.back,
-                onSettings: _showSettings,
-              ),
+              NumpuzHeader(onBack: Get.back, onSettings: _showSettings),
 
               const SizedBox(height: 24),
 
@@ -118,11 +121,9 @@ class NumpuzScreen extends StatelessWidget {
 
               const SizedBox(height: 25),
 
-              NumpuzControls(
-                onRestart: controller.restartGame,
-                onShuffle: controller.shufflePuzzle,
-                onHint: controller.showHint,
-              ),
+              _buildControls(),
+
+              _buildHintMessage(),
 
               const SizedBox(height: 20),
 
@@ -156,7 +157,18 @@ class NumpuzScreen extends StatelessWidget {
   Widget _buildLandscape(
     BuildContext context,
     double horizontalPadding,
+    BoxConstraints constraints,
   ) {
+    final boardSize = math
+        .min(
+          430.0,
+          math.min(
+            constraints.maxHeight - 24,
+            (constraints.maxWidth - horizontalPadding * 2 - 28) * 0.52,
+          ),
+        )
+        .clamp(140.0, 430.0);
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       padding: EdgeInsets.symmetric(
@@ -172,10 +184,7 @@ class NumpuzScreen extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    NumpuzHeader(
-                      onBack: Get.back,
-                      onSettings: _showSettings,
-                    ),
+                    NumpuzHeader(onBack: Get.back, onSettings: _showSettings),
                     const SizedBox(height: 20),
                     const Text(
                       'SLIDE • SOLVE • WIN',
@@ -189,22 +198,16 @@ class NumpuzScreen extends StatelessWidget {
                     const SizedBox(height: 20),
                     NumpuzStats(controller: controller),
                     const SizedBox(height: 20),
-                    NumpuzControls(
-                      onRestart: controller.restartGame,
-                      onShuffle: controller.shufflePuzzle,
-                      onHint: controller.showHint,
-                    ),
+                    _buildControls(),
+                    _buildHintMessage(),
                   ],
                 ),
               ),
               const SizedBox(width: 28),
-              Expanded(
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: NumpuzBoard(controller: controller),
-                  ),
-                ),
+              SizedBox(
+                width: boardSize,
+                height: boardSize,
+                child: NumpuzBoard(controller: controller),
               ),
             ],
           ),
@@ -213,13 +216,60 @@ class NumpuzScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildControls() {
+    return Obx(
+      () => NumpuzControls(
+        onRestart: controller.restartGame,
+        onShuffle: controller.shufflePuzzle,
+        onHint: controller.showHint,
+        hintsRemaining: controller.hintsRemaining.value,
+      ),
+    );
+  }
+
+  Widget _buildHintMessage() {
+    return Obx(() {
+      final message = controller.hintMessage.value;
+      if (message.isEmpty) return const SizedBox.shrink();
+
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF49301C).withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFD5A36A)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.lightbulb_rounded,
+              color: Color(0xFFFFD38A),
+              size: 19,
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                  color: Color(0xFFFFE0B2),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
   void _showSettings() {
     Get.dialog(
       AlertDialog(
         backgroundColor: const Color(0xFF402817),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text(
           'Game Settings',
           style: TextStyle(
@@ -239,7 +289,7 @@ class NumpuzScreen extends StatelessWidget {
                   style: TextStyle(color: Color(0xFFFFE0AE)),
                 ),
                 value: controller.soundEnabled.value,
-                activeColor: const Color(0xFFFFD99F),
+                activeThumbColor: const Color(0xFFFFD99F),
                 onChanged: controller.toggleSound,
               ),
               const SizedBox(height: 8),

@@ -6,11 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 class NumpuzController extends GetxController {
+  static const int maxHintsPerGame = 3;
+
   final RxList<int> tiles = <int>[].obs;
 
   final RxInt moves = 0.obs;
   final RxInt elapsedSeconds = 0.obs;
   final RxInt highlightedTile = (-1).obs;
+  final RxInt hintsRemaining = maxHintsPerGame.obs;
+  final RxString hintMessage = ''.obs;
 
   final RxBool isGameWon = false.obs;
   final RxBool isGameStarted = false.obs;
@@ -19,16 +23,12 @@ class NumpuzController extends GetxController {
   final Random _random = Random();
 
   Timer? _gameTimer;
-  Timer? _hintTimer;
+  Timer? _winDialogTimer;
 
   bool _showingWinDialog = false;
   List<int> _startingBoard = const [];
 
-  static const List<int> solvedBoard = [
-    1, 2, 3,
-    4, 5, 6,
-    7, 8, 0,
-  ];
+  static const List<int> solvedBoard = [1, 2, 3, 4, 5, 6, 7, 8, 0];
 
   @override
   void onInit() {
@@ -39,7 +39,7 @@ class NumpuzController extends GetxController {
   @override
   void onClose() {
     _gameTimer?.cancel();
-    _hintTimer?.cancel();
+    _winDialogTimer?.cancel();
     super.onClose();
   }
 
@@ -64,14 +64,11 @@ class NumpuzController extends GetxController {
   void _startTimer() {
     _gameTimer?.cancel();
 
-    _gameTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) {
-        if (!isGameWon.value && isGameStarted.value) {
-          elapsedSeconds.value++;
-        }
-      },
-    );
+    _gameTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!isGameWon.value && isGameStarted.value) {
+        elapsedSeconds.value++;
+      }
+    });
   }
 
   void _stopTimer() {
@@ -83,11 +80,13 @@ class NumpuzController extends GetxController {
     moves.value = 0;
     elapsedSeconds.value = 0;
     highlightedTile.value = -1;
+    hintsRemaining.value = maxHintsPerGame;
+    hintMessage.value = '';
     isGameWon.value = false;
     isGameStarted.value = false;
     _showingWinDialog = false;
 
-    _hintTimer?.cancel();
+    _winDialogTimer?.cancel();
     _stopTimer();
   }
 
@@ -107,8 +106,7 @@ class NumpuzController extends GetxController {
           .where((index) => index != previousEmptyIndex)
           .toList();
 
-      final choices =
-          availableMoves.isEmpty ? neighbors : availableMoves;
+      final choices = availableMoves.isEmpty ? neighbors : availableMoves;
 
       final nextIndex = choices[_random.nextInt(choices.length)];
 
@@ -129,8 +127,6 @@ class NumpuzController extends GetxController {
     }
 
     _startingBoard = List<int>.of(tiles);
-    isGameStarted.value = true;
-    _startTimer();
   }
 
   List<int> _getNeighbors(int index) {
@@ -167,9 +163,12 @@ class NumpuzController extends GetxController {
     tiles[emptyIndex] = selectedTile;
 
     moves.value++;
+    if (!isGameStarted.value) {
+      isGameStarted.value = true;
+      _startTimer();
+    }
     highlightedTile.value = -1;
-
-    _hintTimer?.cancel();
+    hintMessage.value = '';
     if (soundEnabled.value) {
       SystemSound.play(SystemSoundType.click);
     }
@@ -187,54 +186,110 @@ class NumpuzController extends GetxController {
 
     _resetStats();
     tiles.assignAll(_startingBoard);
-    isGameStarted.value = true;
-    _startTimer();
   }
 
   void toggleSound(bool enabled) => soundEnabled.value = enabled;
 
   void showHint() {
     if (isGameWon.value) return;
+    if (hintsRemaining.value == 0) {
+      hintMessage.value =
+          'You have used all $maxHintsPerGame hints for this game.';
+      return;
+    }
+    if (isSolved) return;
 
-    _hintTimer?.cancel();
+    final nextMove = _findOptimalHint(tiles);
+    if (nextMove == null || nextMove < 0) return;
 
-    final emptyIndex = tiles.indexOf(0);
-    final neighbors = _getNeighbors(emptyIndex);
+    hintsRemaining.value--;
+    highlightedTile.value = nextMove;
+    hintMessage.value =
+        'Slide tile ${tiles[nextMove]} into the empty space to get closer to the solution.';
+  }
 
-    if (neighbors.isEmpty) return;
+  int? _findOptimalHint(List<int> board) {
+    if (board.length != 9) return null;
 
-    int bestIndex = neighbors.first;
-    int bestScore = 1 << 30;
+    final emptyIndex = board.indexOf(0);
+    if (emptyIndex == -1) return null;
 
-    for (final index in neighbors) {
-      final candidate = List<int>.of(tiles);
-      candidate[emptyIndex] = candidate[index];
-      candidate[index] = 0;
+    final startingCode = _encodeBoard(board);
+    final goalCode = _encodeBoard(solvedBoard);
+    final openSet = _PuzzleSearchHeap();
+    final bestMoves = <int, int>{startingCode: 0};
 
-      var score = 0;
-      for (var position = 0; position < candidate.length; position++) {
-        final tile = candidate[position];
-        if (tile == 0) continue;
+    openSet.add(
+      _PuzzleSearchNode(
+        code: startingCode,
+        emptyIndex: emptyIndex,
+        moves: 0,
+        heuristic: _manhattanDistance(board),
+        firstMoveIndex: -1,
+      ),
+    );
 
-        final target = tile - 1;
-        score += (position ~/ 3 - target ~/ 3).abs() +
-            (position % 3 - target % 3).abs();
-      }
+    while (openSet.isNotEmpty) {
+      final current = openSet.removeFirst();
+      if (bestMoves[current.code] != current.moves) continue;
+      if (current.code == goalCode) return current.firstMoveIndex;
 
-      if (score < bestScore) {
-        bestScore = score;
-        bestIndex = index;
+      for (final neighbor in _getNeighbors(current.emptyIndex)) {
+        final shift = neighbor * 4;
+        final tile = (current.code >> shift) & 0xF;
+        final nextCode =
+            current.code - (tile << shift) + (tile << (current.emptyIndex * 4));
+        final nextMoves = current.moves + 1;
+        final knownMoves = bestMoves[nextCode];
+
+        if (knownMoves != null && knownMoves <= nextMoves) continue;
+
+        bestMoves[nextCode] = nextMoves;
+
+        final targetIndex = tile - 1;
+        final oldDistance =
+            (neighbor ~/ 3 - targetIndex ~/ 3).abs() +
+            (neighbor % 3 - targetIndex % 3).abs();
+        final newDistance =
+            (current.emptyIndex ~/ 3 - targetIndex ~/ 3).abs() +
+            (current.emptyIndex % 3 - targetIndex % 3).abs();
+
+        openSet.add(
+          _PuzzleSearchNode(
+            code: nextCode,
+            emptyIndex: neighbor,
+            moves: nextMoves,
+            heuristic: current.heuristic - oldDistance + newDistance,
+            firstMoveIndex: current.moves == 0
+                ? neighbor
+                : current.firstMoveIndex,
+          ),
+        );
       }
     }
 
-    highlightedTile.value = bestIndex;
+    return null;
+  }
 
-    _hintTimer = Timer(
-      const Duration(seconds: 2),
-      () {
-        highlightedTile.value = -1;
-      },
-    );
+  int _encodeBoard(List<int> board) {
+    var code = 0;
+    for (var index = 0; index < board.length; index++) {
+      code |= board[index] << (index * 4);
+    }
+    return code;
+  }
+
+  int _manhattanDistance(List<int> board) {
+    var distance = 0;
+    for (var index = 0; index < board.length; index++) {
+      final tile = board[index];
+      if (tile == 0) continue;
+      final targetIndex = tile - 1;
+      distance +=
+          (index ~/ 3 - targetIndex ~/ 3).abs() +
+          (index % 3 - targetIndex % 3).abs();
+    }
+    return distance;
   }
 
   void _completeGame() {
@@ -245,17 +300,12 @@ class NumpuzController extends GetxController {
 
     _showingWinDialog = true;
 
-    Future.delayed(
-      const Duration(milliseconds: 450),
-      () {
-        if (isClosed) return;
+    _winDialogTimer = Timer(const Duration(milliseconds: 450), () {
+      _winDialogTimer = null;
+      if (isClosed) return;
 
-        Get.dialog(
-          _buildWinDialog(),
-          barrierDismissible: false,
-        );
-      },
-    );
+      Get.dialog(_buildWinDialog(), barrierDismissible: false);
+    });
   }
 
   Widget _buildWinDialog() {
@@ -267,10 +317,7 @@ class NumpuzController extends GetxController {
         decoration: BoxDecoration(
           color: const Color(0xFF382313),
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(
-            color: const Color(0xFFD9A65B),
-            width: 1.5,
-          ),
+          border: Border.all(color: const Color(0xFFD9A65B), width: 1.5),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.4),
@@ -301,10 +348,7 @@ class NumpuzController extends GetxController {
             const Text(
               'Excellent work! You solved the puzzle.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xFFF3DCC0),
-                fontSize: 14,
-              ),
+              style: TextStyle(color: Color(0xFFF3DCC0), fontSize: 14),
             ),
             const SizedBox(height: 22),
             Row(
@@ -380,5 +424,77 @@ class NumpuzController extends GetxController {
         ),
       ],
     );
+  }
+}
+
+class _PuzzleSearchNode {
+  const _PuzzleSearchNode({
+    required this.code,
+    required this.emptyIndex,
+    required this.moves,
+    required this.heuristic,
+    required this.firstMoveIndex,
+  });
+
+  final int code;
+  final int emptyIndex;
+  final int moves;
+  final int heuristic;
+  final int firstMoveIndex;
+
+  int get score => moves + heuristic;
+}
+
+class _PuzzleSearchHeap {
+  final List<_PuzzleSearchNode> _nodes = [];
+
+  bool get isNotEmpty => _nodes.isNotEmpty;
+
+  void add(_PuzzleSearchNode node) {
+    _nodes.add(node);
+    var childIndex = _nodes.length - 1;
+
+    while (childIndex > 0) {
+      final parentIndex = (childIndex - 1) ~/ 2;
+      if (_compare(_nodes[parentIndex], node) <= 0) break;
+
+      _nodes[childIndex] = _nodes[parentIndex];
+      childIndex = parentIndex;
+    }
+
+    _nodes[childIndex] = node;
+  }
+
+  _PuzzleSearchNode removeFirst() {
+    final first = _nodes.first;
+    final last = _nodes.removeLast();
+    if (_nodes.isEmpty) return first;
+
+    var parentIndex = 0;
+    while (true) {
+      final leftIndex = parentIndex * 2 + 1;
+      if (leftIndex >= _nodes.length) break;
+
+      final rightIndex = leftIndex + 1;
+      final childIndex =
+          rightIndex < _nodes.length &&
+              _compare(_nodes[rightIndex], _nodes[leftIndex]) < 0
+          ? rightIndex
+          : leftIndex;
+
+      if (_compare(last, _nodes[childIndex]) <= 0) break;
+
+      _nodes[parentIndex] = _nodes[childIndex];
+      parentIndex = childIndex;
+    }
+
+    _nodes[parentIndex] = last;
+    return first;
+  }
+
+  int _compare(_PuzzleSearchNode left, _PuzzleSearchNode right) {
+    final scoreComparison = left.score.compareTo(right.score);
+    if (scoreComparison != 0) return scoreComparison;
+    return left.heuristic.compareTo(right.heuristic);
   }
 }

@@ -44,10 +44,10 @@ class NumpuzHeader extends StatelessWidget {
             ],
           ),
         ),
-        _woodButton(
-          icon: Icons.settings_rounded,
-          onTap: onSettings,
-        ),
+        // _woodButton(
+        //   icon: Icons.settings_rounded,
+        //   onTap: onSettings,
+        // ),
       ],
     );
   }
