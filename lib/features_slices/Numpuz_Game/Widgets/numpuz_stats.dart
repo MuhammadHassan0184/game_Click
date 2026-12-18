@@ -16,10 +16,12 @@ class NumpuzStats extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _statCard(
-            icon: Icons.flag_rounded,
-            label: 'LEVEL',
-            value: '01',
+          child: Obx(
+            () => _statCard(
+              icon: Icons.flag_rounded,
+              label: 'LEVEL',
+              value: controller.level.value.toString().padLeft(2, '0'),
+            ),
           ),
         ),
         const SizedBox(width: 10),

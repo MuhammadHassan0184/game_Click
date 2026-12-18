@@ -4,18 +4,26 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class NumpuzController extends GetxController {
   static const int maxHintsPerGame = 3;
+  static const int _savedLevelKeyVersion = 1;
+  static const String _savedLevelKey = 'numpuz_level_v$_savedLevelKeyVersion';
+  static const int _baseShuffleMoves = 180;
+  static const int _shuffleMovesPerLevel = 8;
+  static const int _maximumShuffleMoves = 300;
 
   final RxList<int> tiles = <int>[].obs;
 
+  final RxInt level = 1.obs;
   final RxInt moves = 0.obs;
   final RxInt elapsedSeconds = 0.obs;
   final RxInt highlightedTile = (-1).obs;
   final RxInt hintsRemaining = maxHintsPerGame.obs;
   final RxString hintMessage = ''.obs;
 
+  final RxBool isLoading = true.obs;
   final RxBool isGameWon = false.obs;
   final RxBool isGameStarted = false.obs;
   final RxBool soundEnabled = true.obs;
@@ -30,10 +38,15 @@ class NumpuzController extends GetxController {
 
   static const List<int> solvedBoard = [1, 2, 3, 4, 5, 6, 7, 8, 0];
 
+  late final Future<void> _initialization;
+
+  Future<void> get ready => _initialization;
+
   @override
   void onInit() {
     super.onInit();
-    shufflePuzzle();
+    tiles.assignAll(solvedBoard);
+    _initialization = _initializeGame();
   }
 
   @override
@@ -49,6 +62,57 @@ class NumpuzController extends GetxController {
 
     return '${minutes.toString().padLeft(2, '0')}:'
         '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  int get shuffleMoveCount {
+    final levelBonus = min(level.value - 1, 15) * _shuffleMovesPerLevel;
+    return min(_baseShuffleMoves + levelBonus, _maximumShuffleMoves);
+  }
+
+  Future<void> _initializeGame() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final savedLevel = preferences.getInt(_savedLevelKey);
+      if (savedLevel != null && savedLevel > 0) {
+        level.value = savedLevel;
+      }
+    } catch (error, stackTrace) {
+      _showProgressError('load', error, stackTrace);
+    }
+
+    isLoading.value = false;
+    shufflePuzzle();
+  }
+
+  Future<void> _saveLevel() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final saved = await preferences.setInt(_savedLevelKey, level.value);
+      if (!saved) {
+        throw StateError('The level was not written to local storage.');
+      }
+    } catch (error, stackTrace) {
+      _showProgressError('save', error, stackTrace);
+    }
+  }
+
+  void _showProgressError(String action, Object error, StackTrace stackTrace) {
+    final pastTense = action == 'load' ? 'loaded' : 'saved';
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'Numpuz',
+        context: ErrorDescription('while trying to $action saved progress'),
+      ),
+    );
+    if (Get.context != null) {
+      Get.snackbar(
+        'Progress unavailable',
+        'Your Numpuz level could not be $pastTense. Check device storage and try again.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
   }
 
   bool get isSolved {
@@ -92,13 +156,14 @@ class NumpuzController extends GetxController {
 
   // Shuffle using legal movements, so the puzzle is always solvable.
   void shufflePuzzle() {
+    if (isLoading.value) return;
     _resetStats();
 
     tiles.assignAll(solvedBoard);
 
     int previousEmptyIndex = -1;
 
-    for (int i = 0; i < 180; i++) {
+    for (int i = 0; i < shuffleMoveCount; i++) {
       final emptyIndex = tiles.indexOf(0);
       final neighbors = _getNeighbors(emptyIndex);
 
@@ -150,6 +215,7 @@ class NumpuzController extends GetxController {
   }
 
   void moveTile(int index) {
+    if (isLoading.value) return;
     if (isGameWon.value) return;
     if (index < 0 || index >= tiles.length) return;
     if (tiles[index] == 0) return;
@@ -179,6 +245,7 @@ class NumpuzController extends GetxController {
   }
 
   void restartGame() {
+    if (isLoading.value) return;
     if (_startingBoard.isEmpty) {
       shufflePuzzle();
       return;
@@ -191,6 +258,7 @@ class NumpuzController extends GetxController {
   void toggleSound(bool enabled) => soundEnabled.value = enabled;
 
   void showHint() {
+    if (isLoading.value) return;
     if (isGameWon.value) return;
     if (hintsRemaining.value == 0) {
       hintMessage.value =
@@ -293,8 +361,12 @@ class NumpuzController extends GetxController {
   }
 
   void _completeGame() {
+    if (isGameWon.value) return;
+
     isGameWon.value = true;
     _stopTimer();
+    level.value++;
+    _saveLevel();
 
     if (_showingWinDialog) return;
 
@@ -345,8 +417,8 @@ class NumpuzController extends GetxController {
               ),
             ),
             const SizedBox(height: 10),
-            const Text(
-              'Excellent work! You solved the puzzle.',
+            Text(
+              'Level ${level.value - 1} complete! Level ${level.value} unlocked.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Color(0xFFF3DCC0), fontSize: 14),
             ),
@@ -354,6 +426,7 @@ class NumpuzController extends GetxController {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
+                _winStat('LEVEL', '${level.value - 1}'),
                 _winStat('MOVES', '${moves.value}'),
                 _winStat('TIME', formattedTime),
               ],
