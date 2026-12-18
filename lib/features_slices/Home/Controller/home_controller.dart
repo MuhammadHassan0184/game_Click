@@ -46,12 +46,15 @@ class HomeController extends GetxController {
   ].obs;
 
   void openGame(HomeGameModel game) {
+    if (game.id == '2048') {
+      Get.toNamed(AppRoutes.puzzle2048);
+      return;
+    }
+
     Get.dialog(
       AlertDialog(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Text(
           game.title,
           style: const TextStyle(
@@ -87,15 +90,10 @@ class HomeController extends GetxController {
     Get.dialog(
       AlertDialog(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: const Text(
           'Settings',
-          style: TextStyle(
-            color: AppColors.white,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold),
         ),
         content: const Text(
           'App settings will be available here.',
