@@ -16,29 +16,23 @@ class Game2048Screen extends GetView<Game2048Controller> {
 
   @override
   Widget build(BuildContext context) {
-    final horizontalPadding = context.isMobile ? 14.0 : 30.0;
+    final horizontalPadding = context.isMobile ? 12.0 : 30.0;
 
     return Scaffold(
       backgroundColor: Game2048Colors.background,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final availableBoardWidth =
-                (constraints.maxWidth - horizontalPadding * 2)
-                    .clamp(0.0, 460.0)
-                    .toDouble();
-            final boardWidth = availableBoardWidth < constraints.maxHeight * .47
-                ? availableBoardWidth
-                : constraints.maxHeight * .47;
+            final verticalPadding = constraints.maxHeight < 640 ? 2.0 : 6.0;
+            final compact = constraints.maxHeight < 700;
 
             return Stack(
+              fit: StackFit.expand,
               children: [
-                Positioned.fill(
-                  child: Image.asset(
-                    'assets/Purple_bg.png',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                  ),
+                Image.asset(
+                  'assets/Purple_bg.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
                 ),
                 const Positioned.fill(
                   child: DecoratedBox(
@@ -55,88 +49,97 @@ class Game2048Screen extends GetView<Game2048Controller> {
                     ),
                   ),
                 ),
-                SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: horizontalPadding,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildGameHeader(),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: verticalPadding,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: SizedBox.expand(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildGameHeader(),
 
-                              const SizedBox(height: 12),
+                            SizedBox(height: compact ? 5 : 10),
 
-                              Game2048Stats(controller: controller),
+                            Game2048Stats(controller: controller),
 
-                              const SizedBox(height: 12),
+                            SizedBox(height: compact ? 5 : 9),
 
-                              _buildGoalBanner(),
+                            _buildGoalBanner(),
 
-                              const SizedBox(height: 11),
+                            SizedBox(height: compact ? 5 : 9),
 
-                              Center(
-                                child: Container(
-                                  width: boardWidth,
-                                  padding: const EdgeInsets.all(5),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFFFFCF78),
-                                        Color(0xFFB6532F),
-                                        Color(0xFFFFA849),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(29),
-                                    border: Border.all(
-                                      color: const Color(
-                                        0xFFFFE2A3,
-                                      ).withValues(alpha: .75),
-                                      width: 1.5,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(
-                                          0xFFFFA849,
-                                        ).withValues(alpha: .24),
-                                        blurRadius: 22,
-                                        offset: const Offset(0, 9),
-                                      ),
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: .32,
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, boardConstraints) {
+                                  final boardSide =
+                                      boardConstraints.maxWidth <
+                                          boardConstraints.maxHeight
+                                      ? boardConstraints.maxWidth
+                                      : boardConstraints.maxHeight;
+                                  final boardWidth = boardSide
+                                      .clamp(0.0, 470.0)
+                                      .toDouble();
+
+                                  return Center(
+                                    child: Container(
+                                      width: boardWidth,
+                                      padding: const EdgeInsets.all(5),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            Color(0xFFFFCF78),
+                                            Color(0xFFB6532F),
+                                            Color(0xFFFFA849),
+                                          ],
                                         ),
-                                        blurRadius: 18,
-                                        offset: const Offset(0, 12),
+                                        borderRadius: BorderRadius.circular(29),
+                                        border: Border.all(
+                                          color: const Color(
+                                            0xFFFFE2A3,
+                                          ).withValues(alpha: .75),
+                                          width: 1.5,
+                                        ),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: const Color(
+                                              0xFFFFA849,
+                                            ).withValues(alpha: .24),
+                                            blurRadius: 22,
+                                            offset: const Offset(0, 9),
+                                          ),
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: .32,
+                                            ),
+                                            blurRadius: 18,
+                                            offset: const Offset(0, 12),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                  child: Game2048Board(controller: controller),
-                                ),
+                                      child: Game2048Board(
+                                        controller: controller,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
+                            ),
 
-                              const SizedBox(height: 13),
+                            SizedBox(height: compact ? 5 : 9),
 
-                              Game2048Controls(controller: controller),
+                            Game2048Controls(controller: controller),
 
-                              const SizedBox(height: 12),
+                            SizedBox(height: compact ? 5 : 9),
 
-                              _buildInstructions(),
-
-                              const SizedBox(height: 10),
-                            ],
-                          ),
+                            _buildInstructions(),
+                          ],
                         ),
                       ),
                     ),
