@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:gameclick/Config/Colors/app_colors.dart';
 import 'package:gameclick/features_slices/Home/home_screen.dart';
 import 'package:zi_core/zi_core_io.dart';
 
@@ -14,10 +15,7 @@ class NameAppView extends StatefulWidget {
 class _NameAppViewState extends State<NameAppView> {
   int pageIndex = 0;
 
-  late final List<Widget> mainPagesView = [
-    HomeScreen(),
-    const MenuView(),
-  ];
+  late final List<Widget> mainPagesView = [HomeScreen(), const MenuView()];
 
   final List<TabItem> mainPages = [
     TabItem(icon: Icons.home_rounded, title: 'Home'),
@@ -39,9 +37,9 @@ class _NameAppViewState extends State<NameAppView> {
         },
         type: ZiBottomBarType.fancy,
         style: ZiBottomBarStyle(
-          backgroundColor: ZiColors.white,
-          color: ZiColors.textMuted,
-          colorSelected: ZiColors.primary,
+          backgroundColor: AppColors.surface,
+          color: AppColors.textMuted,
+          colorSelected: AppColors.primaryLight,
         ),
       ),
     );
