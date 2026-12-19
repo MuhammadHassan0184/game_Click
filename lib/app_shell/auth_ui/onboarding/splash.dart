@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:gameclick/Config/Colors/Routes/app_routes.dart';
+import 'package:get/get.dart';
 import 'package:zi_core/zi_core_io.dart';
 
 import '../../app_shell_io.dart';
@@ -16,6 +18,7 @@ class _ZiSplashScreenState extends State<ZiSplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _opacity;
+  Timer? _navigationTimer;
 
   @override
   void initState() {
@@ -33,11 +36,9 @@ class _ZiSplashScreenState extends State<ZiSplashScreen>
     _controller.forward();
     _controller.addStatusListener((status) {
       if (status == AnimationStatus.completed) {
-        Timer(const Duration(seconds: 1), () {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const ZAppGateView()),
-          );
+        _navigationTimer = Timer(const Duration(seconds: 1), () {
+          if (!mounted) return;
+          Get.offAllNamed(AppRoutes.home);
         });
       }
     });
@@ -45,6 +46,7 @@ class _ZiSplashScreenState extends State<ZiSplashScreen>
 
   @override
   void dispose() {
+    _navigationTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

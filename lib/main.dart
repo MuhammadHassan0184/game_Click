@@ -59,7 +59,7 @@ class GameBoxApp extends StatelessWidget {
     return GetMaterialApp(
       title: 'GameBox',
       debugShowCheckedModeBanner: false,
-      initialRoute: AppRoutes.home,
+      initialRoute: AppRoutes.splash,
       getPages: AppPages.pages,
       theme: ThemeData(
         brightness: Brightness.dark,
